@@ -227,7 +227,7 @@ pytest tests/ -v
 | Variable | Required | Default / Example | Description |
 |---|---|---|---|
 | `GROQ_API_KEY` | ✅ | `gsk_...` | Your Groq API key |
-| `GROQ_MODEL` | No | `llama-3.3-70b-versatile` | Model name override |
+| `GROQ_MODEL` | No | `openai/gpt-oss-120b` | Model name override |
 | `JWT_SECRET` | ✅ | `random_secret_hex` | Secret for JWT authentication tokens |
 | `JWT_ALGORITHM` | No | `HS256` | JWT signing algorithm |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | No | `1440` | Auth token validity duration in minutes |
@@ -274,7 +274,7 @@ pytest tests/ -v
 | Image Fetching | Unsplash / Pexels API + Fallback Placeholders |
 | Database | SQLite via SQLAlchemy (async) |
 | Agent framework | LangGraph |
-| LLM | Groq API (llama-3.3-70b-versatile) |
+| LLM | Groq API (openai/gpt-oss-120b) |
 | Browser automation | Playwright (headless Chromium) |
 | Frontend | React 18 + Tailwind CSS v3 + Vite |
 

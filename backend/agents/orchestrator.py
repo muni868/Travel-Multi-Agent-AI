@@ -323,6 +323,25 @@ async def run_pipeline(
         })
         return
 
+    if parsed.get("_parse_error") or not parsed.get("destination") or str(parsed.get("destination")).strip().lower() == "unknown":
+        detail = parsed.get("_parse_error_detail") or "Please specify a clear origin and destination (e.g., 'Hyderabad to Goa, 3 days')."
+        logger.error(f"[Orchestrator] Aborting pipeline for trip {trip_id}: parse error — {detail}")
+        try:
+            result = await db.execute(select(Trip).where(Trip.id == trip_id))
+            trip = result.scalar_one_or_none()
+            if trip:
+                trip.parsed_json = json.dumps(parsed)
+                trip.status = "failed"
+                await db.commit()
+        except Exception as exc:
+            logger.warning(f"[Orchestrator] DB persist of parse error failed: {exc}")
+        await ws_manager.broadcast(trip_id, {
+            "agent": "Parser",
+            "status": "error",
+            "summary": f"Could not parse origin/destination: {str(detail)[:200]}",
+        })
+        return
+
     from services.feasibility import check_transport_feasibility
 
     await ws_manager.broadcast(trip_id, {
@@ -333,6 +352,7 @@ async def run_pipeline(
             f"{parsed.get('duration_days')}d"
             + (f", ₹{parsed['budget_total']:,.0f}" if parsed.get("budget_total") else ", no budget limit")
             + (" [duration inferred]" if parsed.get("duration_was_inferred") else "")
+            + (" [fallback parser — LLM unavailable]" if parsed.get("_used_fallback_parser") else "")
         ),
         "data": parsed,
     })

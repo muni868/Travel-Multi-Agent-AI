@@ -24,7 +24,7 @@ from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from agents.llm_client import get_llm
+from agents.llm_client import get_llm, extract_json_text
 from agents.trip_state import TripState, JourneyLeg
 from agents.train_agent import fetch_trains_for_leg
 from agents.bus_agent import fetch_buses_for_leg
@@ -367,9 +367,7 @@ async def _resolve_hub_candidates(place: str, transport_mode: str = "train") -> 
             SystemMessage(content=prompt),
             HumanMessage(content=place),
         ])
-        raw = response.content.strip()
-        raw = re.sub(r"```json\s*", "", raw)
-        raw = re.sub(r"```\s*", "", raw)
+        raw = extract_json_text(response.content)
         data = json.loads(raw)
         is_same = data.get("is_same", True)
         candidates = data.get("candidates") or [{"hub": place, "distance_km": 0.0}]
@@ -449,9 +447,7 @@ async def _find_intermediate_hub(hub_origin: str, hub_destination: str, transpor
             SystemMessage(content=prompt),
             HumanMessage(content=f"Find intermediate {hub_type} between {hub_origin} and {hub_destination}"),
         ])
-        raw = response.content.strip()
-        raw = re.sub(r"```json\s*", "", raw)
-        raw = re.sub(r"```\s*", "", raw)
+        raw = extract_json_text(response.content)
         data = json.loads(raw)
         hub = data.get("intermediate_hub", hub_destination)
         reason = data.get("reason", f"Routing via {hub_type}")

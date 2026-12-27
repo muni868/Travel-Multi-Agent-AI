@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from agents.llm_client import get_llm
+from agents.llm_client import get_llm, extract_json_text
 
 logger = logging.getLogger(__name__)
 
@@ -86,9 +86,7 @@ async def parse_trip_request(
             SystemMessage(content=system_prompt),
             HumanMessage(content=request_text),
         ])
-        raw = response.content.strip()
-        raw = re.sub(r"```json\s*", "", raw)
-        raw = re.sub(r"```\s*", "", raw)
+        raw = extract_json_text(response.content)
 
         parsed = json.loads(raw)
         logger.info(f"[Parser] Parsed trip: {parsed}")
@@ -96,7 +94,7 @@ async def parse_trip_request(
         if transport_preference and transport_preference != "any":
             parsed["transport_preference"] = transport_preference
 
-        result = _apply_defaults(parsed, tomorrow)
+        result = _apply_defaults(parsed, tomorrow, user_home_city=user_home_city)
 
         if result.get("duration_was_inferred"):
             logger.info(f"[Parser] Duration not specified — inferred {result['duration_days']} days for '{result.get('destination')}'")
@@ -108,13 +106,19 @@ async def parse_trip_request(
         return result
 
     except Exception as exc:
-        logger.error(f"[Parser] Parse failed: {exc}. Using defaults.")
-        return _default_parse(request_text, tomorrow, transport_preference)
+        logger.error(f"[Parser] Parse failed: {exc}. Attempting rule-based fallback.")
+        return _default_parse(
+            request_text,
+            tomorrow,
+            transport_preference,
+            user_home_city=user_home_city,
+            error_msg=str(exc),
+        )
 
 
-def _apply_defaults(parsed: dict, tomorrow: str) -> dict:
+def _apply_defaults(parsed: dict, tomorrow: str, user_home_city: str | None = None) -> dict:
     if not parsed.get("origin"):
-        parsed["origin"] = "New Delhi"
+        parsed["origin"] = user_home_city or "New Delhi"
     if not parsed.get("destination"):
         parsed["destination"] = "Mumbai"
     if not parsed.get("origin_country"):
@@ -236,24 +240,182 @@ def _apply_defaults(parsed: dict, tomorrow: str) -> dict:
 
 
 
-def _default_parse(request_text: str, tomorrow: str, transport_preference: str | None) -> dict:
-    return {
-        "origin": "New Delhi",
-        "destination": "unknown",
+_FALLBACK_STOP_RE = re.compile(
+    r"(?:[,;:.!?\n]"
+    r"|\s+(?:for|from|in|on|at|by|with|under|within|around|starting|departing|leaving|"
+    r"prefer|preferring|budget|next|this|tomorrow|today|round[\s-]*trip|and\s+back|"
+    r"return(?:ing)?|coming\s+back|interested|focusing|via)\b"
+    r"|\s+(?:₹|\$|rs\.?|inr)\s*\d"
+    r"|\s+\d+\s*(?:days?|nights?|d|people|persons?|travelers?|travellers?|adults?)\b)",
+    re.IGNORECASE,
+)
+
+
+def _clean_place(value: str | None) -> str | None:
+    if not value:
+        return None
+    cleaned = _FALLBACK_STOP_RE.split(value.strip(), maxsplit=1)[0].strip()
+    cleaned = re.sub(r"^(?:my|our|the|a|an)\s+", "", cleaned, flags=re.IGNORECASE).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" -–—")
+    return cleaned or None
+
+
+def _extract_route_from_text(request_text: str) -> tuple[str | None, str | None]:
+    """Best-effort origin/destination extraction when the LLM is unavailable."""
+    text = request_text.strip()
+
+    # Pattern 1: "from <origin> to <destination>"
+    m = re.search(r"\bfrom\s+(.+?)\s+(?:to|→|->)\s+(.+)", text, re.IGNORECASE)
+    if m:
+        return _clean_place(m.group(1)), _clean_place(m.group(2))
+
+    # Pattern 1b: "to <destination> from <origin>" (handles "want to go to Goa from Mumbai")
+    m = re.search(r"\bto\s+((?:(?!\bto\b).)+?)\s+from\s+(.+)", text, re.IGNORECASE)
+    if m:
+        return _clean_place(m.group(2)), _clean_place(m.group(1))
+
+    # Pattern 2: "<origin> to / -> / → <destination>" (strip leading verbs like "trip")
+    m = re.search(
+        r"^(?:(?:plan|book|make|give|want|need)\s+)?(?:a\s+)?(?:\d+[-\s]*days?\s+|weekend\s+)?"
+        r"(?:family\s+|solo\s+|road\s+|round[\s-]*trip\s+)?(?:trip|travel|journey|getaway|tour|go|visit|fly|drive)?\s*"
+        r"(.+?)\s+(?:to|→|->)\s+(.+)",
+        text,
+        re.IGNORECASE,
+    )
+    if m:
+        orig = _clean_place(m.group(1))
+        dest = _clean_place(m.group(2))
+        if orig and orig.lower() in {"plan", "trip", "travel", "go", "visit", "me", "us", "i", "we"}:
+            orig = None
+        if dest:
+            return orig, dest
+
+    # Pattern 3: arrow separator without spaces around arrow
+    m = re.search(r"([A-Za-z][A-Za-z\s.'-]{1,40}?)\s*(?:→|->)\s*([A-Za-z][A-Za-z\s.'-]{1,40})", text)
+    if m:
+        return _clean_place(m.group(1)), _clean_place(m.group(2))
+
+    # Pattern 4: "... to <destination>" without explicit origin
+    m = re.search(r"\b(?:to|visit|explore)\s+([A-Za-z][A-Za-z\s.'-]{1,40})", text, re.IGNORECASE)
+    if m:
+        return None, _clean_place(m.group(1))
+
+    return None, None
+
+
+def _default_parse(
+    request_text: str,
+    tomorrow: str,
+    transport_preference: str | None,
+    user_home_city: str | None = None,
+    error_msg: str | None = None,
+) -> dict:
+    origin, destination = _extract_route_from_text(request_text)
+
+    # Duration
+    duration_days = None
+    duration_was_inferred = True
+    dur_match = re.search(r"\b(\d+)\s*[-\s]?\s*(?:days?|nights?)\b", request_text, re.IGNORECASE)
+    if dur_match:
+        duration_days = max(1, int(dur_match.group(1)))
+        duration_was_inferred = False
+    elif re.search(r"\bweekend\b", request_text, re.IGNORECASE):
+        duration_days = 2
+        duration_was_inferred = False
+
+    # Travelers
+    num_travelers = 1
+    trav_match = re.search(
+        r"\b(\d+)\s*(?:people|persons?|travelers?|travellers?|adults?|friends?|guests?|pax)\b",
+        request_text,
+        re.IGNORECASE,
+    )
+    if trav_match:
+        num_travelers = max(1, int(trav_match.group(1)))
+
+    # Budget
+    budget_total = None
+    budget_was_specified = False
+    budget_match = re.search(
+        r"(?:budget(?:\s*(?:of|is|:))?\s*|under\s*|within\s*|around\s*|₹\s*|rs\.?\s*|inr\s*|\$\s*)"
+        r"([0-9][0-9,]*(?:\.\d+)?)\s*(k|lakh|lakhs|lac|lacs)?\b",
+        request_text,
+        re.IGNORECASE,
+    )
+    if budget_match:
+        amount = float(budget_match.group(1).replace(",", ""))
+        suffix = (budget_match.group(2) or "").lower()
+        if suffix == "k":
+            amount *= 1_000
+        elif suffix in {"lakh", "lakhs", "lac", "lacs"}:
+            amount *= 100_000
+        if amount > 0:
+            budget_total = amount
+            budget_was_specified = True
+
+    # Round trip
+    is_round_trip = bool(re.search(
+        r"\b(?:round[\s-]*trip|and\s+back|return(?:ing|\s+journey)?|coming\s+back)\b",
+        request_text,
+        re.IGNORECASE,
+    ))
+
+    # Transport preference
+    pref = transport_preference if (transport_preference and transport_preference != "any") else None
+    if not pref:
+        if re.search(r"\b(?:train|rail|railway)\b", request_text, re.IGNORECASE):
+            pref = "train"
+        elif re.search(r"\b(?:bus|road|coach)\b", request_text, re.IGNORECASE):
+            pref = "bus"
+        elif re.search(r"\b(?:flight|fly|air|plane)\b", request_text, re.IGNORECASE):
+            pref = "flight"
+        else:
+            pref = "any"
+
+    if not destination:
+        logger.warning(f"[Parser] Rule-based fallback could not extract destination from: {request_text!r}")
+        return {
+            "origin": origin or user_home_city,
+            "destination": None,
+            "origin_country": "India",
+            "destination_country": "India",
+            "is_international": False,
+            "start_date": tomorrow,
+            "duration_days": duration_days or 3,
+            "duration_was_inferred": duration_was_inferred,
+            "num_travelers": num_travelers,
+            "budget_total": budget_total,
+            "budget_was_specified": budget_was_specified,
+            "is_round_trip": is_round_trip,
+            "interests": ["sightseeing"],
+            "transport_preference": pref,
+            "region": "IN",
+            "country": "India",
+            "_parse_error": True,
+            "_parse_error_detail": error_msg or "Could not parse trip request.",
+            "_original_request": request_text,
+        }
+
+    parsed = {
+        "origin": origin or user_home_city or "New Delhi",
+        "destination": destination,
         "origin_country": "India",
         "destination_country": "India",
         "is_international": False,
         "start_date": tomorrow,
-        "duration_days": 3,
-        "duration_was_inferred": True,
-        "num_travelers": 1,
-        "budget_total": None,
-        "budget_was_specified": False,
-        "is_round_trip": False,
+        "duration_days": duration_days,
+        "duration_was_inferred": duration_was_inferred,
+        "num_travelers": num_travelers,
+        "budget_total": budget_total,
+        "budget_was_specified": budget_was_specified,
+        "is_round_trip": is_round_trip,
         "interests": ["sightseeing"],
-        "transport_preference": transport_preference or "any",
+        "transport_preference": pref,
         "region": "IN",
         "country": "India",
-        "_parse_error": True,
+        "_used_fallback_parser": True,
+        "_parse_error_detail": error_msg,
         "_original_request": request_text,
     }
+    logger.info(f"[Parser] Rule-based fallback extracted: {parsed['origin']} → {parsed['destination']}")
+    return _apply_defaults(parsed, tomorrow, user_home_city=user_home_city)

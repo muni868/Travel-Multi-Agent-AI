@@ -12,7 +12,7 @@ import re
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from agents.llm_client import get_llm
+from agents.llm_client import get_llm, extract_json_text
 from agents.trip_state import TripState
 
 logger = logging.getLogger(__name__)
@@ -87,9 +87,7 @@ async def _generate_activities(
             SystemMessage(content=prompt),
             HumanMessage(content=f"Generate activities for {destination}"),
         ])
-        raw = response.content.strip()
-        raw = re.sub(r"```json\s*", "", raw)
-        raw = re.sub(r"```\s*", "", raw)
+        raw = extract_json_text(response.content)
         activities = json.loads(raw)
         if isinstance(activities, list):
             return activities[:10]
