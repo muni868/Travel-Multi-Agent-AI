@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: travelmind-ai-backend
+    env: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && playwright install chromium && playwright install-deps chromium
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.0
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:///./travel_agent.db
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: BROWSER_VISIBLE
+        value: "false"
+      - key: BROWSER_FETCH_TIMEOUT
+        value: "15"

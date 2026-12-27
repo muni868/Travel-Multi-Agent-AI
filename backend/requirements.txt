@@ -1,0 +1,31 @@
+# ── Web framework ─────────────────────────────────────────────────────────────
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+
+# ── Database ──────────────────────────────────────────────────────────────────
+sqlalchemy==2.0.36
+aiosqlite==0.20.0          # async SQLite driver for SQLAlchemy
+alembic==1.14.0            # migrations (optional but scaffolded)
+
+# ── Auth ──────────────────────────────────────────────────────────────────────
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.12   # required for OAuth2PasswordRequestForm
+
+# ── LLM + Agent orchestration ─────────────────────────────────────────────
+langchain-groq>=0.2.4
+langchain-core>=0.3.25
+langgraph>=0.2.60
+
+# ── Browser automation ────────────────────────────────────────────────────────
+playwright==1.49.0
+
+# ── PDF export ────────────────────────────────────────────────────────────────
+reportlab==4.2.5
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+python-dotenv==1.0.1
+pydantic[email]==2.10.3    # email validation for user schemas
+httpx==0.28.1              # async HTTP (used internally by FastAPI test client)
+pytest==8.3.4
+pytest-asyncio==0.24.0

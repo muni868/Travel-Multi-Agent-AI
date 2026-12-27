@@ -1,0 +1,14 @@
+{
+  "name": "travel-multi-agent-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-agent AI travel planner — root workspace manager",
+  "scripts": {
+    "dev": "concurrently -k -p \"[{name}]\" -n \"BACKEND,FRONTEND\" -c \"cyan,magenta\" \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "bash scripts/run-backend.sh",
+    "dev:frontend": "npm run dev --prefix frontend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

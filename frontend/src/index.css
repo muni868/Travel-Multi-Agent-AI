@@ -1,0 +1,98 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Global Reset ────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  @apply bg-warm-bg text-warm-dark font-body antialiased;
+  min-height: 100vh;
+}
+
+h1, h2, h3, h4 {
+  font-family: 'DM Serif Display', Georgia, serif;
+}
+
+/* ── Warm Travel Card Aesthetic ──────────────────────────────────────────────── */
+.glass {
+  @apply bg-warm-card border border-warm-border rounded-2xl shadow-warm-md;
+}
+
+.glass-inner {
+  @apply bg-warm-inner border border-warm-border rounded-xl;
+}
+
+/* ── Gradient / Accent Text ──────────────────────────────────────────────────── */
+.gradient-text {
+  @apply bg-gradient-to-r from-terracotta-600 via-terracotta-500 to-teal-600 bg-clip-text text-transparent;
+}
+
+/* ── Terracotta & Teal Buttons ───────────────────────────────────────────────── */
+.btn-primary {
+  @apply px-6 py-3 rounded-xl font-semibold text-white
+         bg-gradient-to-r from-terracotta-600 to-terracotta-500
+         hover:from-terracotta-500 hover:to-terracotta-600
+         transition-all duration-200 shadow-warm-md
+         hover:shadow-terracotta-600/20 hover:-translate-y-0.5
+         active:translate-y-0 focus:outline-none focus:ring-2 focus:ring-terracotta-500/40;
+}
+
+.btn-secondary {
+  @apply px-5 py-2.5 rounded-xl font-medium text-teal-700 bg-warm-card border border-warm-border
+         hover:border-teal-600/50 hover:text-teal-900 hover:bg-teal-50/50
+         transition-all duration-200 focus:outline-none shadow-warm-sm;
+}
+
+.btn-accent {
+  @apply px-5 py-2.5 rounded-xl font-semibold text-white
+         bg-gradient-to-r from-teal-700 to-teal-600
+         hover:from-teal-600 hover:to-teal-500
+         transition-all duration-200 shadow-warm-md hover:shadow-teal-700/20
+         hover:-translate-y-0.5 focus:outline-none;
+}
+
+/* ── Form Inputs ─────────────────────────────────────────────────────────────── */
+.input {
+  @apply w-full px-4 py-3 rounded-xl bg-warm-card border border-warm-border
+         text-warm-dark placeholder-warm-muted/70
+         focus:outline-none focus:border-terracotta-500 focus:ring-2 focus:ring-terracotta-500/20
+         transition-all duration-200 shadow-warm-sm;
+}
+
+.label {
+  @apply block text-xs font-bold uppercase tracking-wider text-warm-muted mb-1.5;
+}
+
+/* ── Status Badges (Soft Pills) ─────────────────────────────────────────────── */
+.status-badge {
+  @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold;
+}
+.status-badge.complete  { @apply bg-emerald-50 text-emerald-700 border border-emerald-200; }
+.status-badge.fetching  { @apply bg-teal-50 text-teal-700 border border-teal-200; }
+.status-badge.fallback  { @apply bg-amber-50 text-amber-800 border border-amber-200; }
+.status-badge.no_route  { @apply bg-rose-50 text-rose-700 border border-rose-200; }
+.status-badge.error     { @apply bg-rose-50 text-rose-700 border border-rose-200; }
+.status-badge.starting  { @apply bg-stone-100 text-stone-600 border border-stone-200; }
+
+/* ── Card Hover Effect ───────────────────────────────────────────────────────── */
+.card-hover {
+  @apply transition-all duration-200 hover:border-terracotta-500/40 hover:-translate-y-0.5
+         hover:shadow-warm-lg;
+}
+
+/* ── Organic Pattern Overlay ─────────────────────────────────────────────────── */
+.bg-topo-pattern {
+  background-color: #FAF7F2;
+  background-image: radial-gradient(#EADFD2 1px, transparent 1px), radial-gradient(#EADFD2 1px, #FAF7F2 1px);
+  background-size: 40px 40px;
+  background-position: 0 0, 20px 20px;
+}
+
+/* ── Scrollbar ───────────────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { @apply bg-warm-border rounded-full; }
+::-webkit-scrollbar-thumb:hover { @apply bg-warm-muted; }
