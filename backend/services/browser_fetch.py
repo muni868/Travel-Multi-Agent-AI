@@ -34,9 +34,11 @@ logger = logging.getLogger(__name__)
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
+ENABLE_LIVE_SCRAPING: bool = os.getenv("ENABLE_LIVE_SCRAPING", "true").lower() == "true"
 BROWSER_VISIBLE: bool = os.getenv("BROWSER_VISIBLE", "false").lower() == "true"
 BROWSER_FETCH_TIMEOUT: int = int(os.getenv("BROWSER_FETCH_TIMEOUT", "10")) * 1000  # ms
 RATE_LIMIT_DELAY: float = 2.0  # seconds between calls to the same domain
+CHROMIUM_ARGS: list[str] = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
 
 # ── Session-level cache ───────────────────────────────────────────────────────
 _cache: dict[tuple, list[dict]] = {}
@@ -52,6 +54,9 @@ async def fetch_trains(
     num_travelers: int = 1,
     region_code: str | None = "IN",
 ) -> list[dict] | None:
+    if not ENABLE_LIVE_SCRAPING:
+        logger.info("[browser_fetch] ENABLE_LIVE_SCRAPING=false — skipping live train fetch.")
+        return None
     cache_key = (origin.lower(), destination.lower(), date, "train")
     if cache_key in _cache:
         logger.info(f"[browser_fetch] Cache hit: trains {origin}→{destination} on {date}")
@@ -78,6 +83,9 @@ async def fetch_buses(
     num_travelers: int = 1,
     region_code: str | None = "IN",
 ) -> list[dict] | None:
+    if not ENABLE_LIVE_SCRAPING:
+        logger.info("[browser_fetch] ENABLE_LIVE_SCRAPING=false — skipping live bus fetch.")
+        return None
     cache_key = (origin.lower(), destination.lower(), date, "bus")
     if cache_key in _cache:
         logger.info(f"[browser_fetch] Cache hit: buses {origin}→{destination} on {date}")
@@ -104,6 +112,9 @@ async def fetch_flights(
     num_travelers: int = 1,
     region_code: str | None = "IN",
 ) -> list[dict] | None:
+    if not ENABLE_LIVE_SCRAPING:
+        logger.info("[browser_fetch] ENABLE_LIVE_SCRAPING=false — skipping live flight fetch.")
+        return None
     cache_key = (origin.lower(), destination.lower(), date, "flight")
     if cache_key in _cache:
         logger.info(f"[browser_fetch] Cache hit: flights {origin}→{destination} on {date}")
@@ -146,7 +157,7 @@ async def _fetch_trains_live(
         )
 
         async with async_playwright() as pw:
-            browser = await pw.chromium.launch(headless=not BROWSER_VISIBLE)
+            browser = await pw.chromium.launch(headless=not BROWSER_VISIBLE, args=CHROMIUM_ARGS)
             context = await browser.new_context(
                 user_agent=(
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -223,7 +234,7 @@ async def _fetch_buses_live(
         url = f"https://www.abhibus.com/bus/{origin}/{destination}/{date_str}"
 
         async with async_playwright() as pw:
-            browser = await pw.chromium.launch(headless=not BROWSER_VISIBLE)
+            browser = await pw.chromium.launch(headless=not BROWSER_VISIBLE, args=CHROMIUM_ARGS)
             context = await browser.new_context(
                 user_agent=(
                     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -295,7 +306,7 @@ async def _fetch_flights_live(
         )
 
         async with async_playwright() as pw:
-            browser = await pw.chromium.launch(headless=not BROWSER_VISIBLE)
+            browser = await pw.chromium.launch(headless=not BROWSER_VISIBLE, args=CHROMIUM_ARGS)
             context = await browser.new_context(
                 user_agent=(
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "

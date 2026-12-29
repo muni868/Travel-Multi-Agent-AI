@@ -7,6 +7,7 @@ fails. Must return an empty list (not an error) when no direct route exists,
 so the Route Planner Agent can trigger its fallback logic.
 """
 
+import asyncio
 import logging
 
 from agents.trip_state import TripState
@@ -40,7 +41,17 @@ async def train_agent_node(state: TripState) -> dict:
     await _broadcast(ws, trip_id, "fetching",
                      f"Checking live train availability: {origin} → {destination}…")
 
-    options = await _fetch_trains(origin, destination, date, num_travelers, region_code)
+    try:
+        options = await asyncio.wait_for(
+            _fetch_trains(origin, destination, date, num_travelers, region_code),
+            timeout=10.0,
+        )
+    except asyncio.TimeoutError:
+        logger.warning(f"[Train Agent] Live fetch timed out after 10s for {origin} → {destination}.")
+        options = None
+    except Exception as exc:
+        logger.warning(f"[Train Agent] Live fetch error for {origin} → {destination}: {exc}.")
+        options = None
 
     if options is None:
         logger.warning("[Train Agent] Live fetch failed, using mock data.")
@@ -67,7 +78,17 @@ async def fetch_trains_for_leg(
     region_code: str = "IN",
 ) -> list[dict]:
     """Utility called directly by the Route Planner Agent."""
-    options = await _fetch_trains(origin, destination, date, num_travelers, region_code)
+    try:
+        options = await asyncio.wait_for(
+            _fetch_trains(origin, destination, date, num_travelers, region_code),
+            timeout=10.0,
+        )
+    except asyncio.TimeoutError:
+        logger.warning(f"[Train Agent] Live fetch timed out after 10s for {origin} → {destination}.")
+        options = None
+    except Exception as exc:
+        logger.warning(f"[Train Agent] Live fetch error for {origin} → {destination}: {exc}.")
+        options = None
     if options is None:
         options = mock_data.get_mock_trains(origin, destination, num_travelers)
     return options or []

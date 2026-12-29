@@ -6,6 +6,7 @@ returns 2–3 bus/local transport options. Tries browser_fetch first; falls back
 to mock data. Returns [] for no-direct-route (same contract as Train Agent).
 """
 
+import asyncio
 import logging
 
 from agents.trip_state import TripState
@@ -39,7 +40,17 @@ async def bus_agent_node(state: TripState) -> dict:
     await _broadcast(ws, trip_id, "fetching",
                      f"Checking live bus availability: {origin} → {destination}…")
 
-    options = await _fetch_buses(origin, destination, date, num_travelers, region_code)
+    try:
+        options = await asyncio.wait_for(
+            _fetch_buses(origin, destination, date, num_travelers, region_code),
+            timeout=10.0,
+        )
+    except asyncio.TimeoutError:
+        logger.warning(f"[Bus Agent] Live fetch timed out after 10s for {origin} → {destination}.")
+        options = None
+    except Exception as exc:
+        logger.warning(f"[Bus Agent] Live fetch error for {origin} → {destination}: {exc}.")
+        options = None
 
     if options is None:
         logger.warning("[Bus Agent] Live fetch failed, using mock data.")
@@ -69,7 +80,17 @@ async def fetch_buses_for_leg(
     if local_hop:
         return mock_data.get_mock_local_hop(origin, destination, num_travelers)
 
-    options = await _fetch_buses(origin, destination, date, num_travelers, region_code)
+    try:
+        options = await asyncio.wait_for(
+            _fetch_buses(origin, destination, date, num_travelers, region_code),
+            timeout=10.0,
+        )
+    except asyncio.TimeoutError:
+        logger.warning(f"[Bus Agent] Live fetch timed out after 10s for {origin} → {destination}.")
+        options = None
+    except Exception as exc:
+        logger.warning(f"[Bus Agent] Live fetch error for {origin} → {destination}: {exc}.")
+        options = None
     if options is None:
         options = mock_data.get_mock_buses(origin, destination, num_travelers)
     return options or []
